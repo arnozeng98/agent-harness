@@ -1,0 +1,51 @@
+{
+  "name": "agent-harness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Agent harness for an operations assistant: LLM-tool loop, validation, approvals, limits and traces on Cloudflare Workers + D1.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run db:setup:local && concurrently -k -n api,web -c blue,green \"wrangler dev --port 8787\" \"vite\"",
+    "dev:mock": "npm run db:setup:local && concurrently -k -n llm,api,web -c magenta,blue,green \"node scripts/mock-llm.ts\" \"wrangler dev --port 8787 --var LLM_BASE_URL:http://127.0.0.1:8788 --var LLM_API_KEY:mock\" \"vite\"",
+    "mock-llm": "node scripts/mock-llm.ts",
+    "dev:api": "wrangler dev --port 8787",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "wrangler types && tsc -p tsconfig.json && tsc -p tsconfig.web.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test",
+    "cli": "node cli/agent.ts",
+    "seed:sql": "node scripts/build-seed.ts",
+    "db:setup:local": "npm run seed:sql && wrangler d1 migrations apply agent-harness --local && wrangler d1 execute agent-harness --local --file=seed/seed.sql",
+    "db:setup:remote": "npm run seed:sql && wrangler d1 migrations apply agent-harness --remote && wrangler d1 execute agent-harness --remote --file=seed/seed.sql",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "miniflare": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261217.1": true,
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-harness",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [
+    {
+      "pattern": "agent-harness.arnozeng.com",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agent-harness",
+      "database_id": "8eaf4bf6-0611-4a04-83a8-2cd7caee101e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RUN_EXECUTOR",
+        "class_name": "RunExecutor"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RunExecutor"]
+    }
+  ],
+  // Non-secret configuration. Secrets (LLM_API_KEY, optional ACCESS_TOKEN) are set with
+  // `wrangler secret put` for production and `.dev.vars` for local development.
+  "vars": {
+    "LLM_BASE_URL": "https://api.deepseek.com",
+    "LLM_MODEL": "deepseek-flash",
+    "LLM_EXTRA_BODY": "{\"thinking\":{\"type\":\"disabled\"}}",
+    "LLM_TIMEOUT_MS": "60000",
+    "LLM_MAX_RETRIES": "2",
+    "TOOL_TIMEOUT_MS": "3000",
+    "TOOL_MAX_RETRIES": "2",
+    "MAX_STEPS": "8",
+    "MAX_RUN_DURATION_MS": "180000",
+    "MAX_MALFORMED_RESPONSES": "3"
+  }
+}

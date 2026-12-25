@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development (`wrangler dev` reads it). Never commit .dev.vars.
+# In production set secrets with: npx wrangler secret put LLM_API_KEY
+
+# Required: API key for the OpenAI-compatible LLM endpoint (DeepSeek by default).
+LLM_API_KEY=
+
+# Optional: when set, every /api route except /api/health requires `Authorization: Bearer <token>`.
+# ACCESS_TOKEN=
+
+# Optional overrides of the non-secret vars in wrangler.jsonc, e.g.:
+# LLM_MODEL=deepseek-v4-pro
+# MAX_STEPS=10

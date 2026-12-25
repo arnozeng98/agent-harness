@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "Agent Harness",
+    "description": "Ops-assistant agent harness API. Set `baseUrl` (production: https://agent-harness.arnozeng.com, local: http://localhost:8787). Run 'Create run' first; it stores `runId`. For the approval flow, use the incident objective, then 'Get run' stores the pending `approvalId`. If the server sets ACCESS_TOKEN, fill the `token` variable.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://agent-harness.arnozeng.com" },
+    { "key": "token", "value": "" },
+    { "key": "runId", "value": "" },
+    { "key": "approvalId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+    },
+    {
+      "name": "Config (limits & defaults)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/config" }
+    },
+    {
+      "name": "List tools (JSON schemas)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/tools" }
+    },
+    {
+      "name": "Runs",
+      "item": [
+        {
+          "name": "Create run – diagnose (success path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('runId', pm.response.json().run.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"objective\": \"Users report slow logins. Check auth-service and its dependencies and tell me what to do according to our runbooks.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create run – outage → incident (approval)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"objective\": \"notification-service seems to be down. Investigate, and open an incident with the right severity if our policy requires it.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create run – tool retry & timeout",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs",
+            "body": { "mode": "raw", "raw": "{\n  \"objective\": \"What is the status of payments-api and legacy-billing?\"\n}" }
+          }
+        },
+        {
+          "name": "Create run – step limit (maxSteps=1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', pm.response.json().run.id);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs",
+            "body": { "mode": "raw", "raw": "{\n  \"objective\": \"Give me a health report of every service.\",\n  \"maxSteps\": 1\n}" }
+          }
+        },
+        {
+          "name": "Create run – invalid input (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs",
+            "body": { "mode": "raw", "raw": "{\n  \"objective\": \"x\",\n  \"maxSteps\": 999\n}" }
+          }
+        },
+        {
+          "name": "Get run (state, trace, approvals)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const pending = (pm.response.json().approvals || []).find(a => a.status === 'pending');",
+                  "if (pending) pm.collectionVariables.set('approvalId', pending.id);",
+                  "pm.test('status is ' + pm.response.json().run.status, () => true);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs/{{runId}}" }
+        },
+        {
+          "name": "Get run events (incremental)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs/{{runId}}/events?after=0" }
+        },
+        {
+          "name": "Get run messages (LLM context)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs/{{runId}}/messages" }
+        },
+        {
+          "name": "Approve pending tool call",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs/{{runId}}/approvals/{{approvalId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"approve\",\n  \"comment\": \"Confirmed with on-call\"\n}" }
+          }
+        },
+        {
+          "name": "Reject pending tool call",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/runs/{{runId}}/approvals/{{approvalId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"reject\",\n  \"comment\": \"Provider already recovered\"\n}" }
+          }
+        },
+        {
+          "name": "Cancel run",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/runs/{{runId}}/cancel" }
+        },
+        {
+          "name": "Resume run (re-schedule)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/runs/{{runId}}/resume" }
+        },
+        {
+          "name": "List runs",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/runs?limit=20" }
+        }
+      ]
+    },
+    {
+      "name": "Mock systems",
+      "item": [
+        { "name": "Services", "request": { "method": "GET", "url": "{{baseUrl}}/api/services" } },
+        { "name": "Knowledge base", "request": { "method": "GET", "url": "{{baseUrl}}/api/kb" } },
+        { "name": "Incidents", "request": { "method": "GET", "url": "{{baseUrl}}/api/incidents" } }
+      ]
+    }
+  ]
+}

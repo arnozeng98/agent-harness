@@ -1,0 +1,98 @@
+[
+  {
+    "id": "kb-001",
+    "title": "Incident severity levels",
+    "category": "policy",
+    "tags": ["incident", "severity", "sev", "priority", "critical", "high", "medium", "low"],
+    "content": "Use these levels when opening an incident.\n- critical: complete outage of a customer-facing service, data loss, or security breach. Page on-call immediately, open a bridge within 5 minutes, status page update within 15 minutes.\n- high: major functionality degraded for many customers (for example login latency above 1s p95, payment failures above 2%). Page on-call, status page update within 30 minutes.\n- medium: partial degradation with a workaround, or impact limited to internal users. Notify the owning team channel during business hours.\n- low: cosmetic issues or risk of future impact with no current customer impact. Create a ticket, no paging.\nWhen in doubt, choose the higher severity and downgrade later.",
+    "updated_at": "2026-11-02T00:00:00Z"
+  },
+  {
+    "id": "kb-002",
+    "title": "When to open an incident",
+    "category": "policy",
+    "tags": ["incident", "create", "open", "declare", "process"],
+    "content": "Open an incident when any service is in major_outage or partial_outage, when a degraded service breaches its SLO (p95 latency or error rate) for more than 10 minutes, or when customers report widespread failures. Do not open incidents for scheduled maintenance windows that are already announced. Every incident needs a clear title (service + symptom), a description with current impact, start time and suspected cause, and a severity from the severity policy. Opening an incident pages the owning team, so the operations assistant must ask a human for approval before creating one.",
+    "updated_at": "2026-11-02T00:00:00Z"
+  },
+  {
+    "id": "kb-003",
+    "title": "Runbook: auth-service high latency",
+    "category": "runbook",
+    "tags": ["auth-service", "auth", "latency", "login", "token", "session-cache", "redis", "slow"],
+    "content": "Symptoms: token validation p95 above 500ms, login timeouts, rising 5xx on api-gateway.\nMost common cause: session-cache (Redis) memory pressure causes evictions, so auth-service falls back to database-primary for every session lookup.\nSteps:\n1. Check session-cache status. If memory usage is above 90%, run the 'cache-evict-expired' job and scale the cluster by one shard (identity team owns the Terraform module).\n2. Confirm database-primary connections are below 80% of max; if not, enable the auth read replica flag AUTH_READ_REPLICA=true.\n3. If latency stays above 1s for 15 minutes, open a high severity incident and page the identity on-call.\n4. Roll back any auth-service deploy from the last 2 hours if the issue started right after a release.",
+    "updated_at": "2026-12-01T00:00:00Z"
+  },
+  {
+    "id": "kb-004",
+    "title": "Runbook: notification-service delivery failures",
+    "category": "runbook",
+    "tags": ["notification-service", "notifications", "email", "sms", "push", "provider", "503", "queue"],
+    "content": "Symptoms: deliveries failing, queue depth growing, upstream email provider returning 5xx.\nSteps:\n1. Check the email provider status page. If the provider is down, switch to the secondary provider by setting NOTIFY_EMAIL_PROVIDER=secondary in the config service.\n2. Do not purge the queue; messages are retried automatically for 24h.\n3. If more than 50% of deliveries fail for over 10 minutes, open an incident. Severity is critical when password reset or OTP messages are affected, otherwise high.\n4. Post a status page update: 'Some notifications are delayed. No data has been lost.'",
+    "updated_at": "2026-12-10T00:00:00Z"
+  },
+  {
+    "id": "kb-005",
+    "title": "Runbook: payments-api errors",
+    "category": "runbook",
+    "tags": ["payments-api", "payments", "card", "refund", "provider", "errors", "declines"],
+    "content": "Symptoms: payment failure rate above 2%, provider timeouts, increased declines.\nSteps:\n1. Distinguish customer declines (normal) from provider/system errors (5xx, timeouts).\n2. If one provider is failing, enable automatic failover with PAYMENTS_FAILOVER=on.\n3. Never retry a charge without an idempotency key.\n4. Failure rate above 5% for 5 minutes is a critical incident; page payments on-call.\nKnown issue: the payments-api status endpoint occasionally fails on the first request after a cold start; retrying once is safe.",
+    "updated_at": "2026-10-20T00:00:00Z"
+  },
+  {
+    "id": "kb-006",
+    "title": "Runbook: legacy-billing unresponsive",
+    "category": "runbook",
+    "tags": ["legacy-billing", "billing", "invoice", "timeout", "hang", "monolith"],
+    "content": "legacy-billing runs on-prem and its health endpoint frequently hangs. If the status check times out:\n1. Check the invoice queue dashboard instead of the health endpoint.\n2. Restart the billing worker pool (finance-eng runbook BILL-7) only during 00:00-02:00 UTC unless invoices are failing.\n3. Open a medium severity incident if invoices have not been generated for more than 1 hour. Escalate to high near month end.",
+    "updated_at": "2026-09-15T00:00:00Z"
+  },
+  {
+    "id": "kb-007",
+    "title": "Runbook: database-primary failover",
+    "category": "runbook",
+    "tags": ["database", "database-primary", "postgres", "postgresql", "failover", "replica", "replication"],
+    "content": "Failover is a last resort. Before failing over, confirm the primary is unreachable from at least two availability zones and replication lag on the synchronous replica is below 1s. Use 'pgctl promote replica-1', then update the DATABASE_URL secret and restart dependent services in this order: auth-service, payments-api, orders-service. Always open a critical incident before starting a failover.",
+    "updated_at": "2026-08-30T00:00:00Z"
+  },
+  {
+    "id": "kb-008",
+    "title": "Search maintenance windows",
+    "category": "runbook",
+    "tags": ["search-service", "search", "maintenance", "index", "opensearch", "stale"],
+    "content": "search-service rebuilds its index every Thursday and on demand after catalogue migrations. During maintenance results can be stale for up to 2 hours but search remains available. Maintenance is announced on the status page in advance, so no incident is required unless the rebuild exceeds its window by more than 1 hour or search returns errors.",
+    "updated_at": "2026-12-20T00:00:00Z"
+  },
+  {
+    "id": "kb-009",
+    "title": "On-call escalation policy",
+    "category": "policy",
+    "tags": ["on-call", "escalation", "page", "pager", "contact", "team"],
+    "content": "Primary on-call acknowledges pages within 5 minutes. If not acknowledged, the page escalates to the secondary after 10 minutes and to the engineering manager after 20 minutes. Owning teams: platform (api-gateway, database-primary), identity (auth-service, session-cache), payments (payments-api), commerce (orders-service), messaging (notification-service), discovery (search-service), finance-eng (legacy-billing).",
+    "updated_at": "2026-07-01T00:00:00Z"
+  },
+  {
+    "id": "kb-010",
+    "title": "Deployment rollback procedure",
+    "category": "runbook",
+    "tags": ["deploy", "deployment", "rollback", "release", "revert"],
+    "content": "If an incident starts within 2 hours of a deployment, roll back first and investigate later. Use 'deployctl rollback <service> --to previous'. Rollbacks take about 4 minutes. Record the rollback in the incident timeline. Feature flags should be turned off before rolling back binaries when possible.",
+    "updated_at": "2026-06-12T00:00:00Z"
+  },
+  {
+    "id": "kb-011",
+    "title": "Status page communication guidelines",
+    "category": "policy",
+    "tags": ["status page", "communication", "customers", "update", "announcement"],
+    "content": "Post the first status page update within 15 minutes for critical incidents and within 30 minutes for high. Describe customer impact in plain language, avoid internal service names, and commit to the next update time (every 30 minutes until resolved).",
+    "updated_at": "2026-05-05T00:00:00Z"
+  },
+  {
+    "id": "kb-012",
+    "title": "Session cache memory pressure",
+    "category": "runbook",
+    "tags": ["session-cache", "redis", "memory", "eviction", "cache", "shard"],
+    "content": "When Redis memory usage exceeds 90%, keys are evicted and the hit ratio drops. Mitigation: run the 'cache-evict-expired' job, then add a shard with 'terraform apply -target=module.session_cache' (identity team). Long term: lower session TTL from 30 days to 7 days.",
+    "updated_at": "2026-12-01T00:00:00Z"
+  }
+]
