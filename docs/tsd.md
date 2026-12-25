@@ -49,7 +49,7 @@ It is the reference for implementing changes. Design rationale lives in the [ADR
 | FR-6  | Prevent infinite loops with step or time limits           | `max_steps`, `max_duration_ms`, loop guard, malformed budget                   | harness › execution limits |
 | FR-7  | Require user approval before `create_incident`            | `requiresApproval` gate → `awaiting_approval`; `POST …/approvals/:id`          | harness › approval; api › approval flow; d1 › full loop |
 | FR-8  | Produce logs or traces for each execution                 | `events` table, `GET /api/runs/:id`, UI timeline, structured JSON logs         | api › trace; d1 › event sequence |
-| FR-9  | Tests for important success and failure cases             | `tests/*.test.ts` (64 tests)                                                    | `npm test`, CI |
+| FR-9  | Tests for important success and failure cases             | `tests/*.test.ts` (66 tests)                                                    | `npm test`, CI |
 
 ### 2.2 Non-functional requirements
 
@@ -66,7 +66,9 @@ It is the reference for implementing changes. Design rationale lives in the [ADR
 
 ## 3. System overview
 
-See [architecture.drawio](architecture.drawio) (pages: *System architecture*, *Agent step flow*, *Run state machine*).
+See [architecture.drawio](architecture.drawio) (pages: *System architecture*, *Agent step flow*, *Run state machine*, *Data model*; PNG/SVG in [images/](images)).
+
+![System architecture](images/architecture.png)
 
 ```
 Browser SPA / CLI / Postman ──HTTPS──► Worker (Hono /api/*, static assets)
@@ -122,15 +124,15 @@ step(runId):
   if run.status ≠ running           → return finished
   counters ← {stepCount, malformedCount, promptTokens, completionTokens}
   try:
-    if run.activeMs ≥ run.maxDurationMs → finish(limit_exceeded, MAX_DURATION_EXCEEDED)
     messages ← store.getMessages(runId)
+    if run.activeMs ≥ run.maxDurationMs → limitReached(MAX_DURATION_EXCEEDED)
     pending  ← unanswered tool calls of the LAST assistant message
     if pending ≠ ∅:
         outcome ← executeToolCalls(pending)        # may return paused/finished
         if outcome ≠ continue → return outcome
         if malformedCount > MAX_MALFORMED → finish(failed, TOO_MANY_MALFORMED_RESPONSES)
         return continue
-    if run.stepCount ≥ run.maxSteps → finish(limit_exceeded, MAX_STEPS_EXCEEDED)
+    if run.stepCount ≥ run.maxSteps → limitReached(MAX_STEPS_EXCEEDED)
     response ← callLLM(messages)                   # timeout + retry; on final error → finish(failed, code)
     stepCount++ ; tokens += usage
     if response.toolCalls ≠ ∅: append assistant(toolCalls re-keyed) ; return continue
@@ -154,6 +156,13 @@ executeToolCalls(pending):
         rejected     → respond APPROVAL_REJECTED(+comment); continue
     respond invokeTool(call, input)                   # withRetry(withTimeout(execute → output.safeParse))
   return continue
+
+limitReached(code):                                   # ADR-0012
+  if wrapUpOnLimit:
+    answer unexecuted tool calls with {ok:false, NOT_EXECUTED}
+    reply ← LLM(messages + "answer from what you have", tool_choice = "none", timeout = wrapUpTimeoutMs, no retry)
+    emit llm_call{wrapUp} | llm_error{wrapUp}         # a failed wrap-up never fails the run
+  finish(limit_exceeded, code, finalAnswer = reply.content?)   # event level warn
 ```
 
 Invariants:
@@ -176,8 +185,8 @@ Invariants:
 | `running`           | LLM fatal error / retries exhausted      | `failed`            | `error_code` = `LLM_*` |
 | `running`           | Malformed count > budget                 | `failed`            | `TOO_MANY_MALFORMED_RESPONSES` |
 | `running`, `awaiting_approval` | Executor retries exhausted    | `failed`            | `EXECUTOR_ERROR` |
-| `running`           | `step_count ≥ max_steps` before LLM call | `limit_exceeded`    | `MAX_STEPS_EXCEEDED` |
-| `running`           | `active_ms ≥ max_duration_ms`            | `limit_exceeded`    | `MAX_DURATION_EXCEEDED` |
+| `running`           | `step_count ≥ max_steps` before LLM call | `limit_exceeded`    | `MAX_STEPS_EXCEEDED`; wrap-up call may store a partial `final_answer` |
+| `running`           | `active_ms ≥ max_duration_ms`            | `limit_exceeded`    | `MAX_DURATION_EXCEEDED`; wrap-up call may store a partial `final_answer` |
 | `running`, `awaiting_approval` | `POST /cancel`                | `cancelled`         | `CANCELLED` |
 
 `completed`, `failed`, `limit_exceeded`, and `cancelled` are terminal.
@@ -200,7 +209,7 @@ Defined in [`migrations/0001_init.sql`](../migrations/0001_init.sql). All timest
 | `active_ms`         | INTEGER | Accumulated step execution time |
 | `malformed_count`   | INTEGER | Malformed LLM outputs so far |
 | `prompt_tokens`, `completion_tokens` | INTEGER | Usage reported by the provider |
-| `final_answer`      | TEXT    | Set on `completed` |
+| `final_answer`      | TEXT    | Set on `completed`; best-effort partial answer on `limit_exceeded` |
 | `error_code`, `error_message` | TEXT | Set on `failed` / `limit_exceeded` / `cancelled` |
 | `created_at`, `updated_at`, `completed_at` | TEXT | Index on `created_at DESC` (list and pagination) |
 
@@ -352,7 +361,7 @@ HTTP status mapping: `HttpError` uses its own status; `HarnessError` maps `NOT_F
 | `approval_decided`    | info/warn  | Human approved or rejected |
 | `run_completed`       | info       | Final answer stored |
 | `run_failed`          | error      | Run failed (code) |
-| `limit_exceeded`      | error      | Step or time limit reached |
+| `limit_exceeded`      | warn       | Step or time limit reached (`data.partialAnswer` tells whether the wrap-up produced an answer) |
 | `run_cancelled`       | warn       | User cancelled |
 
 ### 9.2 Error code catalogue
@@ -400,7 +409,7 @@ Wrangler vars (`wrangler.jsonc`) are parsed with Zod. A missing or invalid value
 | `MAX_RUN_DURATION_MS` | 180000 | Per-run override 1000–600000 |
 | `MAX_MALFORMED_RESPONSES` | 3 | > 0 |
 
-Fixed (code) defaults: identical-call limit 2, tool result cap 8000 characters, LLM retry base delay 1000 ms, tool retry base delay 300 ms, executor alarm retries 3.
+Fixed (code) defaults: wrap-up on limit enabled (timeout 30000 ms), identical-call limit 2, tool result cap 8000 characters, LLM retry base delay 1000 ms, tool retry base delay 300 ms, executor alarm retries 3.
 
 Secrets: `LLM_API_KEY` (required), `ACCESS_TOKEN` (optional).
 
@@ -438,7 +447,7 @@ Run `npm run cli -- --url https://agent-harness.arnozeng.com "<objective>"` with
 1. "auth-service slow logins" → expect `completed`.
 2. "notification-service down, open incident" → expect an approval prompt, then an incident.
 3. "payments-api and legacy-billing" → expect a retry and a timeout in the trace.
-4. Any objective with `--max-steps 1` → expect `MAX_STEPS_EXCEEDED`.
+4. Any objective with `--max-steps 1` → expect `MAX_STEPS_EXCEEDED` with a partial answer.
 
 ### 13.4 Runbook
 

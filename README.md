@@ -2,16 +2,19 @@
 
 An **agent harness for an operations assistant**. It runs an LLM–tool loop with validated tools,
 persistent state, retries and timeouts, human approval for risky actions, execution limits, and a full
-trace for every run. It is deployed on Cloudflare Workers + Durable Objects + D1, with a React UI and a CLI.
+trace for every run. It is deployed on Cloudflare Workers + Durable Objects + D1, with a React + Mantine
+UI and a CLI.
 
 **Live demo:** https://agent-harness.arnozeng.com
+
+![System architecture](docs/images/architecture.png)
 
 **Documentation:**
 
 - [docs/report.md](docs/report.md): design report (approach, tech stack, DB design, safety controls, limitations, future work)
 - [docs/tsd.md](docs/tsd.md): technical specification (requirements traceability, step algorithm, state machine, data model, API, tool contracts, error catalogue, operations)
-- [docs/adr/](docs/adr/README.md): architecture decision records (11 ADRs)
-- [docs/architecture.drawio](docs/architecture.drawio): draw.io diagrams with three pages (system architecture, agent step flow, run state machine). Open them in [diagrams.net](https://app.diagrams.net) or the VS Code Draw.io extension.
+- [docs/adr/](docs/adr/README.md): 12 architecture decision records, plus a slide deck ([agent-harness-adr.pptx](docs/adr/agent-harness-adr.pptx))
+- [docs/architecture.drawio](docs/architecture.drawio): draw.io diagrams with four pages (system architecture, agent step flow, run state machine, data model). PNG and SVG exports are in [docs/images/](docs/images). The diagrams are generated from [scripts/diagrams/build.mjs](scripts/diagrams/build.mjs) with `npm run diagrams`, which requires the draw.io desktop app.
 - [docs/agent-harness.postman_collection.json](docs/agent-harness.postman_collection.json): Postman collection
 
 ## Features
@@ -27,25 +30,16 @@ trace for every run. It is deployed on Cloudflare Workers + Durable Objects + D1
   - malformed LLM output (bad JSON, unknown tool, invalid arguments, empty reply) is fed back to the
     model, with a per-run budget.
 - **Safety:**
-  - limits on LLM steps and on active time per run;
+  - limits on LLM steps and on active time per run. When a limit is hit, one tool-less wrap-up call
+    still produces a clearly labelled *partial answer*;
   - a loop guard that blocks identical repeated calls;
   - the approval gate;
   - idempotent incident creation;
   - optional `ACCESS_TOKEN`.
 - **Observability:** a per-run trace timeline (UI, CLI and API) plus structured JSON logs in Workers Logs.
-- **64 tests:** unit, HTTP API, and D1 integration on real workerd.
-
-```mermaid
-flowchart LR
-  UI[React SPA] --> API[Hono API]
-  CLI --> API
-  API --> DO[RunExecutor<br/>Durable Object per run]
-  DO --> H[AgentHarness.step]
-  H --> LLM[(OpenAI-compatible LLM)]
-  H --> Tools[Tools + Zod validation]
-  H <--> D1[(D1)]
-  Tools <--> D1
-```
+- **66 tests:** unit, HTTP API, and D1 integration on real workerd.
+- **UI:** built with [Mantine](https://mantine.dev) and [Tabler Icons](https://tabler.io/icons). It
+  supports light and dark mode, and all dates and numbers are formatted in English.
 
 ## Quick start (local)
 
@@ -73,7 +67,7 @@ when the run completes. Environment variables: `AGENT_HARNESS_URL`, `AGENT_HARNE
 ## Testing
 
 ```bash
-npm test            # 64 Vitest tests (~1s), no network or API key needed
+npm test            # 66 Vitest tests (~1s), no network or API key needed
 npm run typecheck   # worker, web, and node tsconfigs
 ```
 
@@ -83,7 +77,7 @@ npm run typecheck   # worker, web, and node tsconfigs
 | Tool failure          | Permanent error (no retry), transient error (retry then success), timeout (retries exhausted), invalid tool output |
 | Malformed LLM output  | Invalid JSON arguments, schema violation, unknown tool, empty reply, malformed provider body, malformed budget |
 | Approval              | Pause before `create_incident`, approve → executed once, reject → not executed and reported to the LLM, double-decision guard, cancel while paused |
-| Execution limits      | Step limit, time budget, identical-call loop guard, LLM timeout                                        |
+| Execution limits      | Step limit, time budget, wrap-up partial answer (incl. failing wrap-up), identical-call loop guard, LLM timeout |
 | API / persistence     | HTTP status codes, approval flow over HTTP, auth; full loop on real D1 via Miniflare, idempotency       |
 
 ## Deploy to Cloudflare

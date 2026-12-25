@@ -25,10 +25,10 @@ execution framework around the LLM, not on prompting tricks. It covers:
 | Validate tool inputs and outputs                  | Zod input/output schemas per tool; JSON Schema exported to the LLM                            |
 | Agent state and execution history                 | D1 tables `runs`, `messages`, `events`, `approvals`                                           |
 | Tool errors, timeouts, retries, malformed output  | Error taxonomy + `withTimeout` / `withRetry`; malformed LLM output is fed back or fails the run |
-| Prevent infinite loops                            | Step limit, active-time budget, identical-call loop guard, malformed-response budget         |
+| Prevent infinite loops                            | Step limit, active-time budget (with a tool-less wrap-up for a partial answer), identical-call loop guard, malformed-response budget |
 | Approval before `create_incident`                 | `requiresApproval` flag → run pauses in `awaiting_approval` until a human decides             |
 | Logs / traces per execution                       | Persisted trace events (UI timeline + API) and structured JSON logs in Workers Logs           |
-| Tests                                             | 64 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
+| Tests                                             | 66 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
 
 ## 2. Technology stack
 
@@ -40,27 +40,15 @@ execution framework around the LLM, not on prompting tricks. It covers:
 | API            | Hono                                                      | Small, fast router built for Workers                                                     |
 | Validation     | Zod 4                                                     | One schema gives runtime validation, TypeScript types and the JSON Schema sent to the LLM |
 | LLM            | Any OpenAI-compatible Chat Completions API (DeepSeek by default) | Provider-agnostic; reliable function calling                                     |
-| Frontend       | React 19 + Vite, served as Workers static assets          | Single-page app on the same origin as the API (no CORS)                                  |
+| Frontend       | React 19 + Vite + Mantine UI, served as Workers static assets | Single-page app on the same origin as the API (no CORS)                                  |
 | Tests          | Vitest + Miniflare (real workerd and D1)                  | Fast unit tests plus integration tests against the real runtime                          |
 
 ## 3. Architecture
 
-```mermaid
-flowchart LR
-  UI[React SPA] -- REST --> API
-  CLI[CLI] -- REST --> API
-  subgraph Worker[Cloudflare Worker]
-    API[Hono API /api/*]
-    DO[RunExecutor Durable Object<br/>one per run, alarm loop]
-    H[AgentHarness<br/>state machine]
-  end
-  API -- schedule / resume --> DO
-  DO -- step() --> H
-  H -- chat + tools --> LLM[(OpenAI-compatible LLM)]
-  H -- tools --> T[Tool registry<br/>search_knowledge_base · get_service_status · create_incident]
-  H <--> D1[(D1: runs · messages · events · approvals<br/>kb_documents · services · incidents)]
-  T <--> D1
-```
+![System architecture](images/architecture.png)
+
+Source: [architecture.drawio](architecture.drawio). Other pages: [step flow](images/step-flow.png),
+[state machine](images/state-machine.png), [data model](images/data-model.png).
 
 The harness core (`src/worker/harness`) knows nothing about Cloudflare. It depends on four interfaces:
 `RunStore`, `LLMProvider`, `ToolRegistry`/`OpsData`, and a `Logger`. Production code injects D1 and
@@ -83,21 +71,16 @@ DeepSeek implementations. The tests inject in-memory stores and a scripted LLM.
 
 ### 3.2 Run state machine
 
-```mermaid
-stateDiagram-v2
-  [*] --> running
-  running --> running: LLM step / tool step
-  running --> awaiting_approval: tool requires approval
-  awaiting_approval --> running: approve / reject
-  running --> completed: final answer
-  running --> failed: fatal LLM error / too many malformed responses / executor error
-  running --> limit_exceeded: max steps / time budget
-  running --> cancelled: user cancel
-  awaiting_approval --> cancelled: user cancel
-```
+![Run state machine](images/state-machine.png)
 
-All status transitions use **conditional updates** (`UPDATE … WHERE status IN (…)`). For example, a
-cancel that races with a running step always wins, and the step notices and stops.
+All status transitions use **conditional updates** (`UPDATE … WHERE status IN (…)`), and they write the
+run counters in the same statement. For example, a cancel that races with a running step always wins,
+and the step notices and stops.
+
+When a step or time limit is reached, the harness makes **one tool-less wrap-up LLM call**
+([ADR-0012](adr/0012-graceful-wrap-up-on-limits.md)). The run still ends as `limit_exceeded`, but
+`final_answer` holds a best-effort, clearly labelled partial answer built from the evidence gathered so
+far.
 
 ## 4. Database design (D1)
 
@@ -162,7 +145,7 @@ Each tool is declared once with `defineTool({ name, description, input, output, 
 
 ## 8. Testing
 
-`npm test` runs 64 tests in about 1 s:
+`npm test` runs 66 tests in about 1 s:
 
 - `tests/harness.test.ts`: success path, provider id re-keying, non-retryable/transient/timeout tool
   failures, output validation, four malformed-call variants, empty replies, the malformed budget,
