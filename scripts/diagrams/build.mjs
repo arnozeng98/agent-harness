@@ -2,6 +2,7 @@
 //
 //   node scripts/diagrams/build.mjs            # write the .drawio file
 //   node scripts/diagrams/build.mjs --export   # also export every page via the draw.io desktop CLI
+//   node scripts/diagrams/build.mjs --export --no-titles   # title-less PNGs for slides (docs/images/slides)
 //
 // Visual language follows the AWS Architecture Icons guidelines (category-coloured icon tiles with white glyphs,
 // labelled groups with a corner icon, numbered flow markers + legend). Icons: Tabler Icons (MIT) and
@@ -9,11 +10,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as si from 'simple-icons';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const NO_TITLES = process.argv.includes('--no-titles');
 const require = createRequire(import.meta.url);
 const tablerDir = join(dirname(require.resolve('@tabler/icons/package.json')), 'icons/outline');
 
@@ -103,6 +106,8 @@ function page(id, name, w, h) {
       return api.v(String(num), x, y, 22, 22, `ellipse;html=1;fillColor=${color};strokeColor=#FFFFFF;strokeWidth=2;fontColor=#FFFFFF;fontStyle=1;fontSize=11;align=center;verticalAlign=middle;`);
     },
     title(text, sub) {
+      // Slide exports omit the in-diagram title: the slide already has one, and the diagram gets more room.
+      if (NO_TITLES) return;
       api.v(text, 40, 18, 1200, 34, `text;html=1;fontSize=22;fontStyle=1;fontColor=${C.ink};align=left;verticalAlign=middle;`);
       if (sub) api.v(sub, 40, 52, 1400, 22, `text;html=1;fontSize=12;fontColor=${C.muted};align=left;verticalAlign=middle;`);
     },
@@ -433,21 +438,25 @@ p4.e(runs, inc, '1 : 0..N (logical)', rel.replace('ERmandOne', 'ERzeroToOne') + 
 
 // ------------------------------------------------------------------ output
 const xml = `<mxfile host="drawio" agent="agent-harness/scripts/diagrams/build.mjs" version="24.0.0">${[p1, p2, p3, p4].map((p) => p.xml()).join('')}</mxfile>\n`;
-const out = join(root, 'docs/architecture.drawio');
+// The title-less variant is only an intermediate for slide images, so it goes to the temp dir.
+const out = NO_TITLES ? join(tmpdir(), 'agent-harness-slides.drawio') : join(root, 'docs/architecture.drawio');
 writeFileSync(out, xml);
 console.log(`Wrote ${out}`);
 
 if (process.argv.includes('--export')) {
   const candidates = [process.env.DRAWIO_BIN, join(process.env.LOCALAPPDATA ?? '', 'Programs/draw.io/draw.io.exe'), 'C:/Program Files/draw.io/draw.io.exe', '/Applications/draw.io.app/Contents/MacOS/draw.io', 'drawio'];
   const bin = candidates.find((c) => c && (c === 'drawio' || existsSync(c)));
-  const imgDir = join(root, 'docs/images');
+  const imgDir = join(root, NO_TITLES ? 'docs/images/slides' : 'docs/images');
   mkdirSync(imgDir, { recursive: true });
   const names = ['architecture', 'step-flow', 'state-machine', 'data-model'];
+  const formats = NO_TITLES
+    ? [['png', ['--scale', '3', '--border', '10']]]
+    : [
+        ['png', ['--scale', '2', '--border', '20']],
+        ['svg', ['--border', '20']],
+      ];
   names.forEach((name, i) => {
-    for (const [fmt, extra] of [
-      ['png', ['--scale', '2', '--border', '20']],
-      ['svg', ['--border', '20']],
-    ]) {
+    for (const [fmt, extra] of formats) {
       const target = join(imgDir, `${name}.${fmt}`);
       execFileSync(bin, ['--export', '--format', fmt, '--page-index', String(i + 1), ...extra, '--output', target, out], { stdio: 'inherit' });
     }

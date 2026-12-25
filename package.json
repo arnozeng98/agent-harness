@@ -24,7 +24,7 @@
     "db:setup:local": "npm run seed:sql && wrangler d1 migrations apply agent-harness --local && wrangler d1 execute agent-harness --local --file=seed/seed.sql",
     "db:setup:remote": "npm run seed:sql && wrangler d1 migrations apply agent-harness --remote && wrangler d1 execute agent-harness --remote --file=seed/seed.sql",
     "deploy": "npm run build && wrangler deploy",
-    "diagrams": "node scripts/diagrams/build.mjs --export",
+    "diagrams": "node scripts/diagrams/build.mjs --export && node scripts/diagrams/build.mjs --export --no-titles",
     "slides": "node scripts/slides/build-adr-deck.mjs"
   },
   "dependencies": {
