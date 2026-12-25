@@ -16,58 +16,62 @@ function pngSize(file) {
 }
 
 // ------------------------------------------------------------------ theme
+// ST Engineering corporate palette and typeface (CSS tokens from stengg.com:
+// --ste-blue, --ste-red, --ste-new-blue, --ste-light-blue, --ste-ocean, Inter).
 const T = {
-  ink: '232F3E',
-  text: '16191F',
-  muted: '5F6B7A',
-  line: 'D5DBDB',
+  navy: '062760',
+  red: 'E63C4F',
+  blue: '2787EA',
+  lightBlue: '23B9DB',
+  ocean: '00A9CE',
+  text: '374151',
+  muted: '6B7280',
+  line: 'E5E7EB',
   bg: 'FFFFFF',
-  soft: 'F4F6FF',
-  accent: '3B48CC',
-  cloudflare: 'F38020',
-  ok: '1D8102',
-  warn: 'D97706',
-  bad: 'D13212',
-  font: 'Segoe UI',
+  soft: 'F5FBFD',
+  zebra: 'F3F4F6',
+  font: 'Inter',
 };
 const W = 13.333;
 const H = 7.5;
+const FOOT = 0.42;
 
 const pptx = new PptxGenJS();
 pptx.layout = 'LAYOUT_WIDE';
 pptx.author = 'Agent Harness';
 pptx.company = 'arnozeng98/agent-harness';
 pptx.title = 'Agent Harness — Architecture Decision Records';
+pptx.theme = { headFontFace: T.font, bodyFontFace: T.font };
 
 pptx.defineSlideMaster({
   title: 'CONTENT',
   background: { color: T.bg },
   objects: [
-    { rect: { x: 0, y: 0, w: W, h: 0.08, fill: { color: T.accent } } },
-    { line: { x: 0.5, y: H - 0.45, w: W - 1, h: 0, line: { color: T.line, width: 0.75 } } },
-    { text: { text: 'Agent Harness · Architecture Decision Records', options: { x: 0.5, y: H - 0.42, w: 8, h: 0.3, fontFace: T.font, fontSize: 9, color: T.muted } } },
+    { rect: { x: 0, y: H - FOOT, w: W, h: FOOT, fill: { color: T.navy } } },
+    { rect: { x: 0, y: H - FOOT, w: 1.2, h: 0.05, fill: { color: T.red } } },
+    { text: { text: 'Agent Harness  |  Architecture Decision Records', options: { x: 0.5, y: H - FOOT + 0.06, w: 8, h: FOOT - 0.06, fontFace: T.font, fontSize: 9, color: 'FFFFFF', valign: 'middle' } } },
   ],
-  slideNumber: { x: W - 1.0, y: H - 0.42, w: 0.5, h: 0.3, fontFace: T.font, fontSize: 9, color: T.muted, align: 'right' },
+  slideNumber: { x: W - 1.0, y: H - FOOT + 0.1, w: 0.5, h: 0.26, fontFace: T.font, fontSize: 9, color: 'FFFFFF', align: 'right' },
 });
 
 function header(slide, kicker, title) {
-  if (kicker) slide.addText(kicker.toUpperCase(), { x: 0.5, y: 0.3, w: W - 1, h: 0.3, fontFace: T.font, fontSize: 11, bold: true, color: T.accent, charSpacing: 1.5 });
-  slide.addText(title, { x: 0.5, y: kicker ? 0.58 : 0.35, w: W - 1, h: 0.6, fontFace: T.font, fontSize: 26, bold: true, color: T.ink });
+  if (kicker) slide.addText(kicker.toUpperCase(), { x: 0.5, y: 0.3, w: W - 1, h: 0.3, fontFace: T.font, fontSize: 11, bold: true, color: T.red, charSpacing: 1.5 });
+  slide.addText(title, { x: 0.5, y: kicker ? 0.58 : 0.35, w: W - 1, h: 0.6, fontFace: T.font, fontSize: 26, bold: true, color: T.navy });
+  slide.addShape(pptx.ShapeType.rect, { x: 0.5, y: 1.2, w: 0.7, h: 0.05, fill: { color: T.red }, line: { color: T.red, width: 0 } });
 }
-
 function bullets(items) {
   return items.flatMap((t, i) => {
     const [strong, rest] = Array.isArray(t) ? t : [null, t];
     const sign = strong === '+' || strong === '−';
     const runs = [];
-    if (strong) runs.push({ text: sign ? `${strong}  ` : `${strong} `, options: { bold: true, color: sign ? (strong === '+' ? T.ok : T.bad) : T.ink } });
+    if (strong) runs.push({ text: sign ? `${strong}  ` : `${strong} `, options: { bold: true, color: sign ? (strong === '+' ? T.blue : T.red) : T.navy } });
     runs.push({ text: rest, options: { color: T.text, breakLine: i < items.length - 1 } });
     runs[0].options = { ...runs[0].options, bullet: sign ? false : { code: '25AA' }, paraSpaceAfter: 6 };
     return runs;
   });
 }
 
-function card(slide, { x, y, w, h, title, color = T.accent, items, fontSize = 15, fill = 'FFFFFF' }) {
+function card(slide, { x, y, w, h, title, color = T.navy, items, fontSize = 15, fill = 'FFFFFF' }) {
   slide.addShape(pptx.ShapeType.rect, { x, y, w, h, fill: { color: fill }, line: { color: T.line, width: 0.75 } });
   slide.addShape(pptx.ShapeType.rect, { x, y, w: 0.07, h, fill: { color }, line: { color, width: 0 } });
   slide.addText(title.toUpperCase(), { x: x + 0.22, y: y + 0.1, w: w - 0.35, h: 0.32, fontFace: T.font, fontSize: 10.5, bold: true, color, charSpacing: 1 });
@@ -85,29 +89,36 @@ function picture(slide, name, box) {
 // ------------------------------------------------------------------ 1. title
 {
   const s = pptx.addSlide();
-  s.background = { color: T.ink };
-  s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.25, h: H, fill: { color: T.accent }, line: { color: T.accent, width: 0 } });
-  s.addText('ARCHITECTURE DECISION RECORDS', { x: 0.9, y: 1.7, w: 11, h: 0.4, fontFace: T.font, fontSize: 14, bold: true, color: T.cloudflare, charSpacing: 3 });
-  s.addText('Agent Harness', { x: 0.9, y: 2.15, w: 11, h: 1.0, fontFace: T.font, fontSize: 54, bold: true, color: 'FFFFFF' });
+  s.background = { color: T.navy };
+  // Angled light-blue / ocean bands on the right, echoing the corporate hero visuals.
+  const band = (x, w, color, transparency) =>
+    s.addShape(pptx.ShapeType.parallelogram, { x, y: 0, w, h: H, fill: { color, transparency }, line: { color, width: 0, transparency: 100 }, adjustPoint: 0.35 });
+  band(8.6, 3.6, T.blue, 55);
+  band(10.2, 3.6, T.ocean, 45);
+  band(11.6, 3.0, T.lightBlue, 30);
+  s.addShape(pptx.ShapeType.rect, { x: 0.9, y: 1.55, w: 0.9, h: 0.07, fill: { color: T.red }, line: { color: T.red, width: 0 } });
+  s.addText('ARCHITECTURE DECISION RECORDS', { x: 0.9, y: 1.75, w: 8, h: 0.4, fontFace: T.font, fontSize: 14, bold: true, color: T.lightBlue, charSpacing: 3 });
+  s.addText('Agent Harness', { x: 0.9, y: 2.2, w: 8, h: 1.0, fontFace: T.font, fontSize: 54, bold: true, color: 'FFFFFF' });
   s.addText('An LLM–tool execution harness for an operations assistant — persisted state machine, validated tools, human approval, execution limits and full traces on Cloudflare Workers, Durable Objects and D1.', {
     x: 0.9,
-    y: 3.25,
-    w: 10.5,
-    h: 1.0,
+    y: 3.3,
+    w: 7.6,
+    h: 1.3,
     fontFace: T.font,
     fontSize: 16,
-    color: 'C9D1E0',
+    color: 'D6E4F5',
   });
   s.addText(
     [
-      { text: 'Live  ', options: { bold: true, color: T.cloudflare } },
-      { text: 'agent-harness.arnozeng.com', options: { color: 'FFFFFF', hyperlink: { url: 'https://agent-harness.arnozeng.com' } } },
-      { text: '      Code  ', options: { bold: true, color: T.cloudflare } },
+      { text: 'Live   ', options: { bold: true, color: T.lightBlue } },
+      { text: 'agent-harness.arnozeng.com', options: { color: 'FFFFFF', hyperlink: { url: 'https://agent-harness.arnozeng.com' }, breakLine: true } },
+      { text: 'Code  ', options: { bold: true, color: T.lightBlue } },
       { text: 'github.com/arnozeng98/agent-harness', options: { color: 'FFFFFF', hyperlink: { url: 'https://github.com/arnozeng98/agent-harness' } } },
     ],
-    { x: 0.9, y: 5.2, w: 11, h: 0.4, fontFace: T.font, fontSize: 14 },
+    { x: 0.9, y: 5.0, w: 7.6, h: 0.75, fontFace: T.font, fontSize: 14, paraSpaceAfter: 4 },
   );
-  s.addText('12 ADRs · December 2026', { x: 0.9, y: 5.65, w: 11, h: 0.35, fontFace: T.font, fontSize: 12, color: '8C96A8' });
+  s.addText('12 ADRs  |  December 2026', { x: 0.9, y: 5.85, w: 7.6, h: 0.35, fontFace: T.font, fontSize: 12, color: '9FB3CE' });
+  s.addShape(pptx.ShapeType.rect, { x: 0, y: H - 0.1, w: W, h: 0.1, fill: { color: T.red }, line: { color: T.red, width: 0 } });
 }
 
 // ------------------------------------------------------------------ 2. problem & drivers
@@ -139,7 +150,7 @@ function picture(slide, name, box) {
     w: 6.0,
     h: 5.3,
     title: 'Decision drivers',
-    color: T.cloudflare,
+    color: T.red,
     items: [
       ['Durability —', 'runs outlive the browser tab and can wait hours for a human'],
       ['Single writer —', 'no two steps of one run may interleave'],
@@ -156,7 +167,7 @@ function picture(slide, name, box) {
 {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Architecture', 'System overview');
-  picture(s, 'architecture', { x: 0.3, y: 1.2, w: W - 0.6, h: 5.85 });
+  picture(s, 'architecture', { x: 0.3, y: 1.35, w: W - 0.6, h: H - FOOT - 1.45 });
 }
 
 // ------------------------------------------------------------------ 4. ADR index
@@ -177,14 +188,14 @@ const ADRS = [
 {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Index', 'Decisions at a glance');
-  const head = ['ADR', 'Decision', 'Area', 'Status'].map((t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: T.ink } } }));
+  const head = ['ADR', 'Decision', 'Area', 'Status'].map((t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: T.navy } } }));
   const rows = ADRS.map(([n, t, area], i) => {
-    const fill = { color: i % 2 ? 'F7F8FA' : 'FFFFFF' };
+    const fill = { color: i % 2 ? T.zebra : 'FFFFFF' };
     return [
-      { text: n, options: { bold: true, color: T.accent, fill } },
+      { text: n, options: { bold: true, color: T.red, fill } },
       { text: t, options: { fill } },
       { text: area, options: { color: T.muted, fill } },
-      { text: 'Accepted', options: { color: T.ok, bold: true, fill } },
+      { text: 'Accepted', options: { color: T.blue, bold: true, fill } },
     ];
   });
   s.addTable([head, ...rows], {
@@ -324,22 +335,22 @@ for (const a of ADR_SLIDES) {
   const consequences = [...a.plus.map((t) => ['+', t]), ...a.minus.map((t) => ['−', t])];
   if (a.image) {
     const lw = 5.7;
-    card(s, { x: 0.5, y: top, w: lw, h: 1.55, title: 'Context', color: T.muted, items: a.context, fontSize: 12 });
-    card(s, { x: 0.5, y: top + 1.65, w: lw, h: 2.25, title: 'Decision', color: T.accent, items: a.decision, fontSize: 12.5, fill: T.soft });
-    card(s, { x: 0.5, y: top + 4.0, w: lw, h: 1.35, title: 'Alternatives rejected', color: T.bad, items: a.alternatives, fontSize: 11.5 });
+    card(s, { x: 0.5, y: top, w: lw, h: 1.7, title: 'Context', color: T.ocean, items: a.context, fontSize: 11.5 });
+    card(s, { x: 0.5, y: top + 1.8, w: lw, h: 2.05, title: 'Decision', color: T.navy, items: a.decision, fontSize: 12, fill: T.soft });
+    card(s, { x: 0.5, y: top + 3.95, w: lw, h: 1.4, title: 'Alternatives rejected', color: T.muted, items: a.alternatives, fontSize: 11 });
     const rx = 0.5 + lw + 0.3;
     const rw = W - rx - 0.5;
     s.addShape(pptx.ShapeType.rect, { x: rx, y: top, w: rw, h: 3.4, fill: { color: 'FFFFFF' }, line: { color: T.line, width: 0.75 } });
     picture(s, a.image, { x: rx + 0.1, y: top + 0.1, w: rw - 0.2, h: 3.2 });
-    card(s, { x: rx, y: top + 3.5, w: rw, h: 1.85, title: 'Consequences', color: T.ok, items: consequences, fontSize: 12 });
+    card(s, { x: rx, y: top + 3.5, w: rw, h: 1.85, title: 'Consequences', color: T.blue, items: consequences, fontSize: 12 });
   } else {
     const lw = 6.3;
-    card(s, { x: 0.5, y: top, w: lw, h: 1.85, title: 'Context', color: T.muted, items: a.context, fontSize: 14 });
-    card(s, { x: 0.5, y: top + 2.0, w: lw, h: 3.35, title: 'Decision', color: T.accent, items: a.decision, fontSize: 14.5, fill: T.soft });
+    card(s, { x: 0.5, y: top, w: lw, h: 2.0, title: 'Context', color: T.ocean, items: a.context, fontSize: 13 });
+    card(s, { x: 0.5, y: top + 2.15, w: lw, h: 3.2, title: 'Decision', color: T.navy, items: a.decision, fontSize: 13.5, fill: T.soft });
     const rx = 0.5 + lw + 0.3;
     const rw = W - rx - 0.5;
-    card(s, { x: rx, y: top, w: rw, h: 2.75, title: 'Consequences', color: T.ok, items: consequences, fontSize: 14 });
-    card(s, { x: rx, y: top + 2.9, w: rw, h: 2.45, title: 'Alternatives considered', color: T.bad, items: a.alternatives, fontSize: 14 });
+    card(s, { x: rx, y: top, w: rw, h: 2.75, title: 'Consequences', color: T.blue, items: consequences, fontSize: 13.5 });
+    card(s, { x: rx, y: top + 2.9, w: rw, h: 2.45, title: 'Alternatives considered', color: T.muted, items: a.alternatives, fontSize: 13.5 });
   }
 }
 // ------------------------------------------------------------------ diagram appendix
@@ -350,14 +361,14 @@ for (const [name, title] of [
 ]) {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Appendix', title);
-  picture(s, name, { x: 0.3, y: 1.2, w: W - 0.6, h: 5.85 });
+  picture(s, name, { x: 0.3, y: 1.35, w: W - 0.6, h: H - FOOT - 1.45 });
 }
 
 // ------------------------------------------------------------------ verification
 {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Evidence', 'Verification in production (DeepSeek, agent-harness.arnozeng.com)');
-  const head = ['Scenario', 'Expected', 'Observed'].map((t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: T.ink } } }));
+  const head = ['Scenario', 'Expected', 'Observed'].map((t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: T.navy } } }));
   const rows = [
     ['Slow logins (auth-service)', 'Completed with a runbook-based answer', 'Completed in 3 steps; root cause session-cache memory (kb-003)'],
     ['Outage → approve incident', 'Pause, then create exactly one incident', 'Incident created after approval; model self-corrected SERVICE_NOT_FOUND'],
@@ -366,7 +377,7 @@ for (const [name, title] of [
     ['Max steps = 1', 'Limit guard + partial answer', 'MAX_STEPS_EXCEEDED with a best-effort partial answer'],
     ['Automated suite', 'Deterministic, offline', '67 tests pass in ~1 s; CI green on every push'],
   ].map((r, i) =>
-    r.map((t, j) => ({ text: t, options: { fill: { color: i % 2 ? 'F7F8FA' : 'FFFFFF' }, bold: j === 0, color: j === 2 ? T.ok : T.text } })),
+    r.map((t, j) => ({ text: t, options: { fill: { color: i % 2 ? T.zebra : 'FFFFFF' }, bold: j === 0, color: j === 2 ? T.blue : T.text } })),
   );
   s.addTable([head, ...rows], {
     x: 0.5,
@@ -392,7 +403,7 @@ for (const [name, title] of [
     w: 6.0,
     h: 5.3,
     title: 'Limitations',
-    color: T.warn,
+    color: T.red,
     items: ['Polling, no token streaming', 'Keyword knowledge-base search', 'Single shared access token; no per-user approval attribution', 'Approvals never expire; no notifications', 'No context compaction for long runs', 'Mock external systems'],
   });
   card(s, {
@@ -401,7 +412,7 @@ for (const [name, title] of [
     w: 6.0,
     h: 5.3,
     title: 'Candidate future ADRs',
-    color: T.accent,
+    color: T.navy,
     items: [
       ['Streaming:', 'WebSocket hibernation on the run Durable Object'],
       ['Identity:', 'Cloudflare Access / OAuth, RBAC for approvers'],
