@@ -18,7 +18,7 @@ The important behaviours are failure paths: malformed model output, tool timeout
 
 ## Consequences
 
-- 66 tests run in about 1 s with no network or API key, and they run in CI on every push.
+- 67 tests run in about 1 s with no network or API key, and they run in CI on every push.
 - The same dataset feeds tests and production, so behaviour stays consistent.
 - The Durable Object alarm path is covered by manual end-to-end checks, not by automated tests.
 

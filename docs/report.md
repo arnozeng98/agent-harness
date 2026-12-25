@@ -1,6 +1,6 @@
 # Agent Harness: Design Report
 
-Live demo: **https://agent-harness.arnozeng.com** · Code: https://github.com/arnozeng98/agent-harness
+Live demo: **https://agent-harness.arnozeng.com** · Code: https://github.com/arnozeng98/agent-harness · Mock dataset: [data.zip (OneDrive)](https://1drv.ms/u/c/df68911c068015b1/IQBX3D-FpqWeS5waY5C070bnAWXFBdFbqRgGonJ_bBg6Is8?e=JoLyzP)
 
 Companion documents:
 
@@ -28,7 +28,7 @@ execution framework around the LLM, not on prompting tricks. It covers:
 | Prevent infinite loops                            | Step limit, active-time budget (with a tool-less wrap-up for a partial answer), identical-call loop guard, malformed-response budget |
 | Approval before `create_incident`                 | `requiresApproval` flag → run pauses in `awaiting_approval` until a human decides             |
 | Logs / traces per execution                       | Persisted trace events (UI timeline + API) and structured JSON logs in Workers Logs           |
-| Tests                                             | 66 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
+| Tests                                             | 67 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
 
 ## 2. Technology stack
 
@@ -145,7 +145,7 @@ Each tool is declared once with `defineTool({ name, description, input, output, 
 
 ## 8. Testing
 
-`npm test` runs 66 tests in about 1 s:
+`npm test` runs 67 tests in about 1 s:
 
 - `tests/harness.test.ts`: success path, provider id re-keying, non-retryable/transient/timeout tool
   failures, output validation, four malformed-call variants, empty replies, the malformed budget,

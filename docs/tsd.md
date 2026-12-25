@@ -49,7 +49,7 @@ It is the reference for implementing changes. Design rationale lives in the [ADR
 | FR-6  | Prevent infinite loops with step or time limits           | `max_steps`, `max_duration_ms`, loop guard, malformed budget                   | harness › execution limits |
 | FR-7  | Require user approval before `create_incident`            | `requiresApproval` gate → `awaiting_approval`; `POST …/approvals/:id`          | harness › approval; api › approval flow; d1 › full loop |
 | FR-8  | Produce logs or traces for each execution                 | `events` table, `GET /api/runs/:id`, UI timeline, structured JSON logs         | api › trace; d1 › event sequence |
-| FR-9  | Tests for important success and failure cases             | `tests/*.test.ts` (66 tests)                                                    | `npm test`, CI |
+| FR-9  | Tests for important success and failure cases             | `tests/*.test.ts` (67 tests)                                                    | `npm test`, CI |
 
 ### 2.2 Non-functional requirements
 

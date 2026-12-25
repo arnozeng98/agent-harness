@@ -7,6 +7,8 @@ UI and a CLI.
 
 **Live demo:** https://agent-harness.arnozeng.com
 
+**Mock dataset:** [data.zip on OneDrive](https://1drv.ms/u/c/df68911c068015b1/IQBX3D-FpqWeS5waY5C070bnAWXFBdFbqRgGonJ_bBg6Is8?e=JoLyzP). It has the same content as [data/](data).
+
 ![System architecture](docs/images/architecture.png)
 
 **Documentation:**
@@ -37,7 +39,7 @@ UI and a CLI.
   - idempotent incident creation;
   - optional `ACCESS_TOKEN`.
 - **Observability:** a per-run trace timeline (UI, CLI and API) plus structured JSON logs in Workers Logs.
-- **66 tests:** unit, HTTP API, and D1 integration on real workerd.
+- **67 tests:** unit, HTTP API, and D1 integration on real workerd.
 - **UI:** built with [Mantine](https://mantine.dev) and [Tabler Icons](https://tabler.io/icons). It
   supports light and dark mode, and all dates and numbers are formatted in English.
 
@@ -67,7 +69,7 @@ when the run completes. Environment variables: `AGENT_HARNESS_URL`, `AGENT_HARNE
 ## Testing
 
 ```bash
-npm test            # 66 Vitest tests (~1s), no network or API key needed
+npm test            # 67 Vitest tests (~1s), no network or API key needed
 npm run typecheck   # worker, web, and node tsconfigs
 ```
 
@@ -131,6 +133,8 @@ Secrets go in `.dev.vars` (local) or `wrangler secret put` (production). Vars li
 Errors are returned as `{ "error": { "code", "message", "details?", "requestId" } }`.
 
 ## Mock dataset
+
+A public download is available here: [data.zip on OneDrive](https://1drv.ms/u/c/df68911c068015b1/IQBX3D-FpqWeS5waY5C070bnAWXFBdFbqRgGonJ_bBg6Is8?e=JoLyzP). It contains `data/services.json` and `data/kb_documents.json`, identical to the files in this repository.
 
 [`data/services.json`](data/services.json) contains 9 services. Some have injected faults:
 `payments-api` is flaky and `legacy-billing` times out. [`data/kb_documents.json`](data/kb_documents.json)
