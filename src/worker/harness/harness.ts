@@ -88,23 +88,24 @@ export class AgentHarness {
 
   async startRun(input: StartRunInput): Promise<Run> {
     const { store, config, llm, tools } = this.deps;
+    const maxSteps = input.maxSteps ?? config.defaultMaxSteps;
     const run = await store.createRun(
       {
         id: crypto.randomUUID(),
         objective: input.objective,
         model: llm.model,
-        maxSteps: input.maxSteps ?? config.defaultMaxSteps,
+        maxSteps,
         maxDurationMs: input.maxDurationMs ?? config.defaultMaxDurationMs,
       },
       [
-        { role: 'system', content: buildSystemPrompt(new Date(this.now()), tools.names()) },
+        { role: 'system', content: buildSystemPrompt(new Date(this.now()), tools.names(), maxSteps) },
         { role: 'user', content: input.objective },
       ],
     );
     await this.emit(run.id, {
       type: 'run_started',
       level: 'info',
-      summary: `Run started (model ${run.model}, max ${run.maxSteps} steps, ${Math.round(run.maxDurationMs / 1000)}s budget)`,
+      summary: `Run started (model ${run.model}, max ${plural(run.maxSteps, 'LLM step')}, ${Math.round(run.maxDurationMs / 1000)} s budget)`,
       data: { objective: run.objective, maxSteps: run.maxSteps, maxDurationMs: run.maxDurationMs, tools: tools.names() },
     });
     return run;
@@ -141,7 +142,7 @@ export class AgentHarness {
       if (run.stepCount >= run.maxSteps) {
         return await this.limitReached(run, messages, counters, progress, {
           errorCode: 'MAX_STEPS_EXCEEDED',
-          errorMessage: `Run reached the maximum of ${run.maxSteps} LLM steps without a final answer`,
+          errorMessage: `Run used all ${plural(run.maxSteps, 'LLM step')} allowed before the agent finished`,
         });
       }
 
@@ -535,6 +536,8 @@ export class AgentHarness {
     return stored;
   }
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Tool calls from the latest assistant message that have no tool result yet. */
 export function pendingToolCalls(messages: ChatMessage[]): ToolCall[] {

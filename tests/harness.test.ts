@@ -299,6 +299,13 @@ describe('execution limits', () => {
     expect((await eventTypes(f, run.id)).at(-1)).toBe('limit_exceeded');
   });
 
+  it('tells the model its step budget in the system prompt', async () => {
+    const f = createFixture([{ reply: 'ok' }]);
+    const run = await f.harness.startRun({ objective: 'x', maxSteps: 3 });
+    const [system] = await f.store.getMessages(run.id);
+    expect(system!.content).toContain('at most 3 responses');
+  });
+
   it('produces a best-effort partial answer when a limit is reached', async () => {
     const f = createFixture([
       { toolCalls: [call('get_service_status', { service_name: 'auth-service' })] },

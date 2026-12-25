@@ -58,10 +58,10 @@ const EXAMPLES: Array<{ label: string; hint: string; icon: Icon; objective: stri
   },
   {
     label: 'Step limit',
-    hint: 'Runs with max 2 steps to show the limit guard and partial answer',
+    hint: 'Runs with max 1 step: the guard stops the run and a partial answer is written',
     icon: IconStack2,
     objective: 'Give me a full health report of every service in the platform with the relevant runbook for each.',
-    maxSteps: 2,
+    maxSteps: 1,
   },
 ];
 
