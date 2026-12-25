@@ -5,7 +5,7 @@
 //   npm run cli -- --url https://agent-harness.arnozeng.com --max-steps 4 "notification-service is down"
 //
 // Environment: AGENT_HARNESS_URL (default http://localhost:8787), AGENT_HARNESS_TOKEN (optional).
-import { createInterface } from 'node:readline/promises';
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 
 const { values, positionals } = parseArgs({
@@ -58,6 +58,16 @@ async function api<T>(path: string, init: { method?: string; body?: unknown } = 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'limit_exceeded']);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// One shared line reader: works for interactive TTYs and for piped input (e.g. `printf 'n\nreason\n' | ...`).
+let lineReader: AsyncIterator<string> | undefined;
+async function ask(prompt: string): Promise<string> {
+  lineReader ??= createInterface({ input: process.stdin, crlfDelay: Infinity })[Symbol.asyncIterator]();
+  process.stdout.write(prompt);
+  const next = await lineReader.next();
+  if (!process.stdin.isTTY) process.stdout.write('\n');
+  return next.done ? '' : next.value.trim();
+}
+
 async function main() {
   let runId = values['run-id'];
   if (!runId) {
@@ -90,10 +100,8 @@ async function main() {
       if (pending) {
         console.log(yellow(`\nApproval required for ${pending.toolName}:`));
         console.log(JSON.stringify(pending.args, null, 2));
-        const rl = createInterface({ input: process.stdin, output: process.stdout });
-        const answer = (await rl.question('Approve? [y/N] ')).trim().toLowerCase();
-        const comment = answer === 'y' ? '' : (await rl.question('Reason (optional): ')).trim();
-        rl.close();
+        const answer = (await ask('Approve? [y/N] ')).toLowerCase();
+        const comment = answer === 'y' ? '' : await ask('Reason (optional): ');
         decided.add(pending.id);
         await api(`/runs/${runId}/approvals/${pending.id}`, {
           method: 'POST',

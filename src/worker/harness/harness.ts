@@ -8,6 +8,9 @@ import { buildSystemPrompt } from './prompt';
 import { withRetry, withTimeout, type Sleep } from './retry';
 import type { NewEvent, RunStore } from './store';
 
+/** Per-step metrics persisted atomically with status transitions. */
+type Progress = { stepCount: number; malformedCount: number; promptTokens: number; completionTokens: number; activeMs: number };
+
 export interface HarnessConfig {
   llmTimeoutMs: number;
   llmMaxRetries: number;
@@ -110,9 +113,12 @@ export class AgentHarness {
     if (run.status !== 'running') return 'finished';
 
     const counters = { stepCount: run.stepCount, malformedCount: run.malformedCount, promptTokens: run.promptTokens, completionTokens: run.completionTokens };
+    // Counters are written together with any status transition so readers never see a terminal/paused run with stale metrics.
+    const progress = (): Progress => ({ ...counters, activeMs: run.activeMs + (this.now() - startedAt) });
     try {
       if (run.activeMs >= run.maxDurationMs) {
         return await this.finish(run, 'limit_exceeded', {
+          ...progress(),
           errorCode: 'MAX_DURATION_EXCEEDED',
           errorMessage: `Run exceeded its time budget of ${run.maxDurationMs}ms (active ${run.activeMs}ms)`,
         });
@@ -121,14 +127,15 @@ export class AgentHarness {
       const messages = await this.deps.store.getMessages(runId);
       const pending = pendingToolCalls(messages);
       if (pending.length > 0) {
-        const outcome = await this.executeToolCalls(run, messages, pending, counters);
+        const outcome = await this.executeToolCalls(run, messages, pending, counters, progress);
         if (outcome !== 'continue') return outcome;
-        if (counters.malformedCount > this.deps.config.maxMalformedResponses) return await this.failMalformed(run, counters.malformedCount);
+        if (counters.malformedCount > this.deps.config.maxMalformedResponses) return await this.failMalformed(run, progress());
         return 'continue';
       }
 
       if (run.stepCount >= run.maxSteps) {
         return await this.finish(run, 'limit_exceeded', {
+          ...progress(),
           errorCode: 'MAX_STEPS_EXCEEDED',
           errorMessage: `Run reached the maximum of ${run.maxSteps} LLM steps without a final answer`,
         });
@@ -139,7 +146,7 @@ export class AgentHarness {
         response = await this.callLLM(run, messages, counters);
       } catch (err) {
         const e = toHarnessError(err);
-        return await this.finish(run, 'failed', { errorCode: e.code === 'TIMEOUT' ? 'LLM_TIMEOUT' : e.code, errorMessage: e.message });
+        return await this.finish(run, 'failed', { ...progress(), errorCode: e.code === 'TIMEOUT' ? 'LLM_TIMEOUT' : e.code, errorMessage: e.message });
       }
       counters.stepCount++;
       counters.promptTokens += response.usage.promptTokens;
@@ -155,7 +162,7 @@ export class AgentHarness {
       const answer = response.content?.trim();
       if (answer) {
         await this.deps.store.appendMessages(runId, [{ role: 'assistant', content: answer, reasoningContent: response.reasoningContent }]);
-        return await this.finish(run, 'completed', { finalAnswer: answer });
+        return await this.finish(run, 'completed', { ...progress(), finalAnswer: answer });
       }
 
       counters.malformedCount++;
@@ -165,7 +172,7 @@ export class AgentHarness {
         summary: 'LLM returned neither content nor tool calls; asking it to try again',
         data: { finishReason: response.finishReason },
       });
-      if (counters.malformedCount > this.deps.config.maxMalformedResponses) return await this.failMalformed(run, counters.malformedCount);
+      if (counters.malformedCount > this.deps.config.maxMalformedResponses) return await this.failMalformed(run, progress());
       await this.deps.store.appendMessages(runId, [
         { role: 'user', content: 'Your previous response was empty. Either call a tool or reply with the final answer.' },
       ]);
@@ -285,6 +292,7 @@ export class AgentHarness {
     messages: ChatMessage[],
     pending: ToolCall[],
     counters: { malformedCount: number },
+    progress: () => Progress,
   ): Promise<StepOutcome> {
     const { store, tools, config } = this.deps;
 
@@ -351,7 +359,7 @@ export class AgentHarness {
               data: { approvalId: created.id, toolCallId: call.id, tool: call.name, args: input },
             });
           }
-          const paused = await store.updateRun(run.id, { status: 'awaiting_approval' }, ['running']);
+          const paused = await store.updateRun(run.id, { ...progress(), status: 'awaiting_approval' }, ['running']);
           return paused ? 'paused' : 'finished';
         }
         if (approval.status === 'rejected') {
@@ -425,17 +433,18 @@ export class AgentHarness {
     }
   }
 
-  private async failMalformed(run: Run, count: number): Promise<StepOutcome> {
+  private async failMalformed(run: Run, progress: Progress): Promise<StepOutcome> {
     return this.finish(run, 'failed', {
+      ...progress,
       errorCode: 'TOO_MANY_MALFORMED_RESPONSES',
-      errorMessage: `LLM produced ${count} malformed responses (limit ${this.deps.config.maxMalformedResponses})`,
+      errorMessage: `LLM produced ${progress.malformedCount} malformed responses (limit ${this.deps.config.maxMalformedResponses})`,
     });
   }
 
   private async finish(
     run: Run,
     status: Extract<RunStatus, 'completed' | 'failed' | 'limit_exceeded'>,
-    fields: { finalAnswer?: string; errorCode?: string; errorMessage?: string },
+    fields: Partial<Progress> & { finalAnswer?: string; errorCode?: string; errorMessage?: string },
     expected: RunStatus[] = ['running'],
   ): Promise<StepOutcome> {
     const ok = await this.deps.store.updateRun(run.id, { status, ...fields, completedAt: new Date(this.now()).toISOString() }, expected);

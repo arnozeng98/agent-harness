@@ -38,6 +38,19 @@ describe('successful execution', () => {
     expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'tool', 'assistant']);
   });
 
+  it('persists counters in the same update as the terminal status', async () => {
+    const f = createFixture([{ toolCalls: [call('get_service_status', { service_name: 'api-gateway' })] }, { reply: 'ok' }]);
+    const patches: Array<Record<string, unknown>> = [];
+    const original = f.store.updateRun.bind(f.store);
+    f.store.updateRun = async (id, patch, expected) => {
+      patches.push({ ...patch });
+      return original(id, patch, expected);
+    };
+    const run = await f.harness.startRun({ objective: 'x' });
+    await f.harness.runUntilIdle(run.id);
+    expect(patches.find((p) => p.status === 'completed')).toMatchObject({ stepCount: 2, promptTokens: 20, completionTokens: 10 });
+  });
+
   it('assigns unique tool call ids even if the provider reuses them', async () => {
     const f = createFixture([
       { toolCalls: [{ id: 'dup', ...call('get_service_status', { service_name: 'api-gateway' }) }] },
