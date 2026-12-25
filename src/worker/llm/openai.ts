@@ -54,7 +54,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
           model: this.model,
           messages: request.messages.map(toWireMessage),
           tools: request.tools.map((t) => ({ type: 'function', function: t })),
-          tool_choice: 'auto',
+          tool_choice: request.toolChoice ?? 'auto',
           temperature: 0.2,
         }),
         signal: request.signal,

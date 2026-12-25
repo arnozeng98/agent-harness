@@ -292,8 +292,47 @@ describe('execution limits', () => {
     expect(await f.harness.runUntilIdle(run.id)).toBe('finished');
 
     expect((await f.store.getRun(run.id))!).toMatchObject({ status: 'limit_exceeded', errorCode: 'MAX_STEPS_EXCEEDED', stepCount: 3 });
-    expect(f.llm.requests).toHaveLength(3);
+    // 3 budgeted steps + 1 tool-less wrap-up call; the model kept asking for tools, so there is no partial answer.
+    expect(f.llm.requests).toHaveLength(4);
+    expect(f.llm.requests[3]!.toolChoice).toBe('none');
+    expect((await f.store.getRun(run.id))!.finalAnswer).toBeNull();
     expect((await eventTypes(f, run.id)).at(-1)).toBe('limit_exceeded');
+  });
+
+  it('produces a best-effort partial answer when a limit is reached', async () => {
+    const f = createFixture([
+      { toolCalls: [call('get_service_status', { service_name: 'auth-service' })] },
+      (req) => {
+        expect(req.toolChoice).toBe('none');
+        expect(req.messages.at(-1)).toMatchObject({ role: 'user' });
+        expect(req.messages.at(-2)).toMatchObject({ role: 'tool' });
+        return { content: 'Partial: auth-service is degraded.', toolCalls: [], reasoningContent: null, finishReason: 'stop', usage: { promptTokens: 7, completionTokens: 3 } };
+      },
+    ]);
+    const run = await f.harness.startRun({ objective: 'report', maxSteps: 1 });
+    await f.harness.runUntilIdle(run.id);
+    const final = (await f.store.getRun(run.id))!;
+    expect(final).toMatchObject({ status: 'limit_exceeded', errorCode: 'MAX_STEPS_EXCEEDED', finalAnswer: 'Partial: auth-service is degraded.', stepCount: 1 });
+    expect(final.promptTokens).toBe(17);
+  });
+
+  it('answers unexecuted tool calls when the time budget runs out mid-batch, and survives a failing wrap-up', async () => {
+    const f = createFixture([
+      { toolCalls: [call('get_service_status', { service_name: 'api-gateway' })] },
+      (req) => {
+        const last = req.messages.at(-2) as { role: string; content: string };
+        expect(last.role).toBe('tool');
+        expect(JSON.parse(last.content).error.code).toBe('NOT_EXECUTED');
+        throw new Error('provider down');
+      },
+    ]);
+    const run = await f.harness.startRun({ objective: 'x', maxDurationMs: 1_000 });
+    expect(await f.harness.step(run.id)).toBe('continue');
+    await f.store.updateRun(run.id, { activeMs: 2_000 });
+    await f.harness.runUntilIdle(run.id);
+    const final = (await f.store.getRun(run.id))!;
+    expect(final).toMatchObject({ status: 'limit_exceeded', errorCode: 'MAX_DURATION_EXCEEDED', finalAnswer: null });
+    expect((await f.store.listEvents(run.id)).some((e) => e.type === 'llm_error' && (e.data as { wrapUp?: boolean }).wrapUp)).toBe(true);
   });
 
   it('stops when the time budget is exhausted', async () => {

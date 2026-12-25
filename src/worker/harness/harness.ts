@@ -25,6 +25,9 @@ export interface HarnessConfig {
   maxToolResultChars: number;
   defaultMaxSteps: number;
   defaultMaxDurationMs: number;
+  /** On a step/time limit, make one tool-less LLM call to produce a best-effort partial answer. */
+  wrapUpOnLimit: boolean;
+  wrapUpTimeoutMs: number;
 }
 
 export const DEFAULT_HARNESS_CONFIG: HarnessConfig = {
@@ -39,6 +42,8 @@ export const DEFAULT_HARNESS_CONFIG: HarnessConfig = {
   maxToolResultChars: 8_000,
   defaultMaxSteps: 8,
   defaultMaxDurationMs: 180_000,
+  wrapUpOnLimit: true,
+  wrapUpTimeoutMs: 30_000,
 };
 
 export interface HarnessDeps {
@@ -116,15 +121,15 @@ export class AgentHarness {
     // Counters are written together with any status transition so readers never see a terminal/paused run with stale metrics.
     const progress = (): Progress => ({ ...counters, activeMs: run.activeMs + (this.now() - startedAt) });
     try {
+      const messages = await this.deps.store.getMessages(runId);
+
       if (run.activeMs >= run.maxDurationMs) {
-        return await this.finish(run, 'limit_exceeded', {
-          ...progress(),
+        return await this.limitReached(run, messages, counters, progress, {
           errorCode: 'MAX_DURATION_EXCEEDED',
           errorMessage: `Run exceeded its time budget of ${run.maxDurationMs}ms (active ${run.activeMs}ms)`,
         });
       }
 
-      const messages = await this.deps.store.getMessages(runId);
       const pending = pendingToolCalls(messages);
       if (pending.length > 0) {
         const outcome = await this.executeToolCalls(run, messages, pending, counters, progress);
@@ -134,8 +139,7 @@ export class AgentHarness {
       }
 
       if (run.stepCount >= run.maxSteps) {
-        return await this.finish(run, 'limit_exceeded', {
-          ...progress(),
+        return await this.limitReached(run, messages, counters, progress, {
           errorCode: 'MAX_STEPS_EXCEEDED',
           errorMessage: `Run reached the maximum of ${run.maxSteps} LLM steps without a final answer`,
         });
@@ -433,6 +437,66 @@ export class AgentHarness {
     }
   }
 
+  /**
+   * A limit was hit. Before finishing, make one bounded, tool-less "wrap-up" LLM call so the user still gets a
+   * best-effort partial answer from the evidence gathered so far. The run still ends as `limit_exceeded`.
+   */
+  private async limitReached(
+    run: Run,
+    messages: ChatMessage[],
+    counters: { promptTokens: number; completionTokens: number },
+    progress: () => Progress,
+    fields: { errorCode: string; errorMessage: string },
+  ): Promise<StepOutcome> {
+    const { llm, tools, config } = this.deps;
+    let finalAnswer: string | undefined;
+    if (config.wrapUpOnLimit) {
+      // Tool calls that never ran still need a tool reply for the conversation to be valid.
+      const unanswered = pendingToolCalls(messages).map(
+        (tc): ChatMessage => ({
+          role: 'tool',
+          toolCallId: tc.id,
+          content: JSON.stringify({ ok: false, error: { code: 'NOT_EXECUTED', message: 'Not executed: the run reached its limit.' } }),
+        }),
+      );
+      const request: ChatMessage[] = [
+        ...messages,
+        ...unanswered,
+        {
+          role: 'user',
+          content: `The run has stopped: ${fields.errorMessage}. Do not call any tools. Using only the information gathered so far, give your best final answer in the usual format and state clearly what could not be checked.`,
+        },
+      ];
+      const t0 = this.now();
+      try {
+        const response = await withTimeout('Wrap-up LLM call', config.wrapUpTimeoutMs, (signal) =>
+          llm.chat({ messages: request, tools: tools.toLLMSpecs(), toolChoice: 'none', signal }),
+        );
+        counters.promptTokens += response.usage.promptTokens;
+        counters.completionTokens += response.usage.completionTokens;
+        finalAnswer = response.content?.trim() || undefined;
+        await this.emit(run.id, {
+          type: 'llm_call',
+          level: 'info',
+          summary: finalAnswer ? 'Wrap-up: LLM produced a partial answer after the limit' : 'Wrap-up: LLM returned no content',
+          durationMs: this.now() - t0,
+          data: { wrapUp: true, model: llm.model, content: response.content, finishReason: response.finishReason, usage: response.usage },
+        });
+      } catch (err) {
+        const e = toHarnessError(err);
+        await this.emit(run.id, {
+          type: 'llm_error',
+          level: 'warn',
+          summary: `Wrap-up call failed: ${e.message}`,
+          durationMs: this.now() - t0,
+          data: { wrapUp: true, code: e.code },
+        });
+      }
+      if (finalAnswer) await this.deps.store.appendMessages(run.id, [{ role: 'assistant', content: finalAnswer }]);
+    }
+    return this.finish(run, 'limit_exceeded', { ...progress(), ...fields, finalAnswer });
+  }
+
   private async failMalformed(run: Run, progress: Progress): Promise<StepOutcome> {
     return this.finish(run, 'failed', {
       ...progress,
@@ -453,7 +517,7 @@ export class AgentHarness {
       status === 'completed'
         ? { type: 'run_completed', level: 'info', summary: 'Run completed with a final answer' }
         : status === 'limit_exceeded'
-          ? { type: 'limit_exceeded', level: 'error', summary: fields.errorMessage!, data: { code: fields.errorCode } }
+          ? { type: 'limit_exceeded', level: 'warn', summary: fields.errorMessage!, data: { code: fields.errorCode, partialAnswer: Boolean(fields.finalAnswer) } }
           : { type: 'run_failed', level: 'error', summary: fields.errorMessage!, data: { code: fields.errorCode } };
     await this.emit(run.id, event);
     return 'finished';

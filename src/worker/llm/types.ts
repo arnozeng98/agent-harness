@@ -21,6 +21,8 @@ export interface LLMToolSpec {
 export interface LLMRequest {
   messages: ChatMessage[];
   tools: LLMToolSpec[];
+  /** "none" forbids tool calls for this request (tools stay declared so the history remains valid). Default "auto". */
+  toolChoice?: 'auto' | 'none';
   signal: AbortSignal;
 }
 
