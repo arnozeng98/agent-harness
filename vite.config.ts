@@ -7,6 +7,8 @@ export default defineConfig({
   build: {
     outDir: '../../dist/client',
     emptyOutDir: true,
+    // Mantine + Tabler icons + react-markdown ≈ 200 kB gzipped; acceptable for an internal tool.
+    chunkSizeWarningLimit: 800,
   },
   server: {
     port: 5173,

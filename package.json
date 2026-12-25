@@ -23,9 +23,15 @@
     "seed:sql": "node scripts/build-seed.ts",
     "db:setup:local": "npm run seed:sql && wrangler d1 migrations apply agent-harness --local && wrangler d1 execute agent-harness --local --file=seed/seed.sql",
     "db:setup:remote": "npm run seed:sql && wrangler d1 migrations apply agent-harness --remote && wrangler d1 execute agent-harness --remote --file=seed/seed.sql",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "diagrams": "node scripts/diagrams/build.mjs --export",
+    "slides": "node scripts/slides/build-adr-deck.mjs"
   },
   "dependencies": {
+    "@mantine/core": "^9.9.2",
+    "@mantine/hooks": "^9.9.2",
+    "@mantine/notifications": "^9.9.2",
+    "@tabler/icons-react": "^3.62.0",
     "hono": "^5.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -33,12 +39,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tabler/icons": "^3.62.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
     "miniflare": "^5.20261217.1",
+    "pptxgenjs": "^4.0.1",
+    "simple-icons": "^16.41.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
