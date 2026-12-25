@@ -1,6 +1,6 @@
 // Builds docs/adr/agent-harness-adr.pptx from the ADRs and the exported diagrams (docs/images/*.png).
 //
-//   node scripts/diagrams/build.mjs --export   # refresh diagram images first
+//   npm run diagrams   # refresh diagram images first (uses the title-less docs/images/slides/*.png)
 //   node scripts/slides/build-adr-deck.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import PptxGenJS from 'pptxgenjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const img = (name) => join(root, 'docs/images', `${name}.png`);
+const img = (name) => join(root, 'docs/images/slides', `${name}.png`);
 
 function pngSize(file) {
   const b = readFileSync(file);
@@ -156,7 +156,7 @@ function picture(slide, name, box) {
 {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Architecture', 'System overview');
-  picture(s, 'architecture', { x: 0.4, y: 1.3, w: W - 0.8, h: 5.65 });
+  picture(s, 'architecture', { x: 0.3, y: 1.2, w: W - 0.6, h: 5.85 });
 }
 
 // ------------------------------------------------------------------ 4. ADR index
@@ -302,7 +302,7 @@ const ADR_SLIDES = [
     title: 'Deterministic testing with a scripted LLM and real D1',
     context: ['Failure paths (malformed output, timeouts, retries, approval races, limits) cannot be triggered on demand with a real LLM.', 'SQL semantics must be tested on real SQLite.'],
     decision: ['ScriptedLLM: canned replies, errors, hangs, request assertions.', 'In-memory stores loaded from the production dataset; injected sleep and clock.', 'Miniflare (workerd + real D1) for SQL and the full approval loop; HTTP tests via app.request().'],
-    plus: ['66 tests in ~1 s, no network, run in CI on every push', 'Manual e2e with a mock LLM + production smoke tests with DeepSeek'],
+    plus: ['67 tests in ~1 s, no network, run in CI on every push', 'Manual e2e with a mock LLM + production smoke tests with DeepSeek'],
     minus: ['DO alarm path covered by manual e2e, not automated tests'],
     alternatives: ['vitest-pool-workers for all — slower, version-coupled', 'Recorded LLM responses — brittle, cannot cover rare failures'],
   },
@@ -350,7 +350,7 @@ for (const [name, title] of [
 ]) {
   const s = pptx.addSlide({ masterName: 'CONTENT' });
   header(s, 'Appendix', title);
-  picture(s, name, { x: 0.4, y: 1.3, w: W - 0.8, h: 5.65 });
+  picture(s, name, { x: 0.3, y: 1.2, w: W - 0.6, h: 5.85 });
 }
 
 // ------------------------------------------------------------------ verification
@@ -364,7 +364,7 @@ for (const [name, title] of [
     ['Outage → reject incident', 'No incident; rejection reason reaches the LLM', 'No incident; model did not retry and explained the alternative'],
     ['payments-api + legacy-billing', 'Retry then success; timeouts bounded', 'Success on attempt 2; 3 × 3 s timeouts, run still completed'],
     ['Max steps = 1', 'Limit guard + partial answer', 'MAX_STEPS_EXCEEDED with a best-effort partial answer'],
-    ['Automated suite', 'Deterministic, offline', '66 tests pass in ~1 s; CI green on every push'],
+    ['Automated suite', 'Deterministic, offline', '67 tests pass in ~1 s; CI green on every push'],
   ].map((r, i) =>
     r.map((t, j) => ({ text: t, options: { fill: { color: i % 2 ? 'F7F8FA' : 'FFFFFF' }, bold: j === 0, color: j === 2 ? T.ok : T.text } })),
   );
