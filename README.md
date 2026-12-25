@@ -5,8 +5,14 @@ persistent state, retries and timeouts, human approval for risky actions, execut
 trace for every run. It is deployed on Cloudflare Workers + Durable Objects + D1, with a React UI and a CLI.
 
 **Live demo:** https://agent-harness.arnozeng.com
-**Design report:** [docs/report.md](docs/report.md) (architecture, DB design, safety controls, limitations, future work)
-**Postman collection:** [docs/agent-harness.postman_collection.json](docs/agent-harness.postman_collection.json)
+
+**Documentation:**
+
+- [docs/report.md](docs/report.md): design report (approach, tech stack, DB design, safety controls, limitations, future work)
+- [docs/tsd.md](docs/tsd.md): technical specification (requirements traceability, step algorithm, state machine, data model, API, tool contracts, error catalogue, operations)
+- [docs/adr/](docs/adr/README.md): architecture decision records (11 ADRs)
+- [docs/architecture.drawio](docs/architecture.drawio): draw.io diagrams with three pages (system architecture, agent step flow, run state machine). Open them in [diagrams.net](https://app.diagrams.net) or the VS Code Draw.io extension.
+- [docs/agent-harness.postman_collection.json](docs/agent-harness.postman_collection.json): Postman collection
 
 ## Features
 
@@ -27,7 +33,7 @@ trace for every run. It is deployed on Cloudflare Workers + Durable Objects + D1
   - idempotent incident creation;
   - optional `ACCESS_TOKEN`.
 - **Observability:** a per-run trace timeline (UI, CLI and API) plus structured JSON logs in Workers Logs.
-- **63 tests:** unit, HTTP API, and D1 integration on real workerd.
+- **64 tests:** unit, HTTP API, and D1 integration on real workerd.
 
 ```mermaid
 flowchart LR
@@ -67,7 +73,7 @@ when the run completes. Environment variables: `AGENT_HARNESS_URL`, `AGENT_HARNE
 ## Testing
 
 ```bash
-npm test            # 63 Vitest tests (~1s), no network or API key needed
+npm test            # 64 Vitest tests (~1s), no network or API key needed
 npm run typecheck   # worker, web, and node tsconfigs
 ```
 
@@ -150,7 +156,7 @@ src/shared/           types shared by worker, UI and CLI
 cli/                  CLI client
 migrations/ data/     D1 schema and mock dataset
 tests/                Vitest suites
-docs/                 PRD, design report, Postman collection
+docs/                 PRD, design report, TSD, ADRs, draw.io diagrams, Postman collection
 ```
 
 ## License

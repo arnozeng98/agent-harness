@@ -2,6 +2,12 @@
 
 Live demo: **https://agent-harness.arnozeng.com** · Code: https://github.com/arnozeng98/agent-harness
 
+Companion documents:
+
+- [Technical specification (TSD)](tsd.md)
+- [Architecture decision records](adr/README.md)
+- [draw.io architecture diagrams](architecture.drawio)
+
 ## 1. Goal and scope
 
 This project builds a production-style **agent harness** for an operations assistant. The focus is on the
@@ -22,7 +28,7 @@ execution framework around the LLM, not on prompting tricks. It covers:
 | Prevent infinite loops                            | Step limit, active-time budget, identical-call loop guard, malformed-response budget         |
 | Approval before `create_incident`                 | `requiresApproval` flag → run pauses in `awaiting_approval` until a human decides             |
 | Logs / traces per execution                       | Persisted trace events (UI timeline + API) and structured JSON logs in Workers Logs           |
-| Tests                                             | 63 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
+| Tests                                             | 64 Vitest tests: unit, HTTP API, and D1 integration (Miniflare/workerd)                       |
 
 ## 2. Technology stack
 
@@ -156,7 +162,7 @@ Each tool is declared once with `defineTool({ name, description, input, output, 
 
 ## 8. Testing
 
-`npm test` runs 63 tests in about 1 s:
+`npm test` runs 64 tests in about 1 s:
 
 - `tests/harness.test.ts`: success path, provider id re-keying, non-retryable/transient/timeout tool
   failures, output validation, four malformed-call variants, empty replies, the malformed budget,
